@@ -1,0 +1,13 @@
+{
+  "name": "@cgraphics/math-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./pkg/math_engine.js",
+  "types": "./pkg/math_engine.d.ts",
+  "files": ["pkg"],
+  "scripts": {
+    "build": "wasm-pack build --target web --out-dir pkg",
+    "dev": "wasm-pack build --dev --target web --out-dir pkg"
+  }
+}
