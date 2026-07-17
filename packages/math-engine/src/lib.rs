@@ -1,11 +1,25 @@
+mod errors;
+mod parser;
+mod evaluator;
+mod points;
+mod types;
+
 use wasm_bindgen::prelude::*;
+use crate::types::PointData;
 
 #[wasm_bindgen]
-pub fn add(left: f64, right: f64) -> f64 {
-    left + right
-}
+pub fn compute_points_wasm(
+    expr: &str,
+    x_min: f64,
+    x_max: f64,
+    num_points: usize,
+) -> Result<JsValue, JsValue> {
+    let points = points::compute_points(expr, x_min, x_max, num_points)?;
 
-#[wasm_bindgen]
-pub fn evaluate_sin(x: f64) -> f64 {
-    x.sin()
+    let data: Vec<PointData> = points
+        .into_iter()
+        .map(|(x, y)| PointData { x, y })
+        .collect();
+
+    Ok(serde_wasm_bindgen::to_value(&data)?)
 }
