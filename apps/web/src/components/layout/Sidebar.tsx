@@ -14,6 +14,7 @@ function Sidebar() {
             <div className="flex-1 overflow-y-auto">
                 <ExpressionList />
             </div>
+            
         </div>
     )
 }
