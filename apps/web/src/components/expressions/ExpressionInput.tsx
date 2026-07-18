@@ -11,9 +11,13 @@ const generateColor = () => {
 
 export function ExpressionInput() {
     const [expression, setExpression] = useState('')
+
     const addFunction = useAppStore((state) => state.addFunction)
+    const addExpression = useAppStore((state) => state.addExpression)
+    const setActiveList = useAppStore((state) => state.setActiveList)
 
     const handleAddFunction = () => {
+        setActiveList('functions')
         const trimmed = expression.trim()
         if (trimmed) {
             addFunction({
@@ -27,6 +31,22 @@ export function ExpressionInput() {
             return
         }
     }
+
+    const handleAddExpression = () => {
+        const trimmed = expression.trim()
+        setActiveList('expressions')
+        if (trimmed) {
+            addExpression({
+                id: crypto.randomUUID(),
+                expression: trimmed,
+                result: 0,
+            })
+            setExpression('')
+        } else {
+            return
+        }
+    }
+
     return (
         <div className="flex gap-2 p-2 border-b border-border">
             <Input 
@@ -37,6 +57,7 @@ export function ExpressionInput() {
                 className="flex-1"
             />
             <Button onClick={handleAddFunction}>Add</Button>
+            <Button onClick={handleAddExpression}>Calculate</Button>
         </div>
     )
 }

@@ -8,9 +8,17 @@ interface FunctionDef {
     isVisible: boolean // whether the function is visible
 }
 
+interface ExpressionDef {
+    id: string // unique identifier for the expression
+    expression: string // mathematical expression of the expression
+    result: number // result of the expression
+}
+
 // Describes the state of the app
 interface AppState {
     functions: FunctionDef[]
+    expressions: ExpressionDef[]
+
     // The viewport is the visible area of the graph
     viewport: {
         xMin: number
@@ -19,17 +27,25 @@ interface AppState {
         yMax: number
     }
 
+    activeList: 'functions' | 'expressions' // the list that is currently active
+
     // Actions
     addFunction: (functionDef: FunctionDef) => void
+    addExpression: (expressionDef: ExpressionDef) => void
     removeFunction: (id: string) => void
+    removeExpression: (id: string) => void
     toggleVisibility: (id: string) => void
     setViewport: (newViewport: Partial<AppState['viewport']>) => void
+    setActiveList: (list: 'functions' | 'expressions') => void
 }
 
 export const useAppStore = create<AppState>((set) => ({
     functions: [],
+    expressions: [],
+
+    activeList: 'functions',
+
     viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 },
-  
   
     addFunction: (expr: FunctionDef) =>
       set((state) => ({
@@ -43,10 +59,23 @@ export const useAppStore = create<AppState>((set) => ({
           },
         ],
       })),
-  
+
+    addExpression: (expr: ExpressionDef) =>
+      set((state) => ({
+        expressions: [
+          ...state.expressions,
+          expr,
+        ],
+      })),
+
     removeFunction: (id) =>
       set((state) => ({
         functions: state.functions.filter((f) => f.id !== id),
+      })),
+
+    removeExpression: (id) =>
+      set((state) => ({
+        expressions: state.expressions.filter((e) => e.id !== id),
       })),
   
     toggleVisibility: (id) =>
@@ -55,6 +84,9 @@ export const useAppStore = create<AppState>((set) => ({
           f.id === id ? { ...f, isVisible: !f.isVisible } : f
         ),
       })),
+
+      setActiveList: (list) =>
+        set({ activeList: list }),
   
     setViewport: (newViewport) =>
       set((state) => ({

@@ -1,5 +1,5 @@
 import { ExpressionInput } from "../expressions/ExpressionInput";
-import { ExpressionList } from "../expressions/ExpressionList";
+import { ListContainer } from "../expressions/ListContainer";
 
 function Sidebar() {
     return (
@@ -11,9 +11,7 @@ function Sidebar() {
                 </p>
             </div>
             <ExpressionInput />
-            <div className="flex-1 overflow-y-auto">
-                <ExpressionList />
-            </div>
+            <ListContainer />
             
         </div>
     )
