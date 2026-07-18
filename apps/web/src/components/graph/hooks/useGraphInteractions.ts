@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Viewport } from '../utils/transformations'
 
 interface UseGraphInteractionsProps {
@@ -21,63 +21,103 @@ export const useGraphInteractions = ({
   height,
 }: UseGraphInteractionsProps) => {
   const [isDragging, setIsDragging] = useState(false)
-  const [dragStart, setDragStart] = useState({ screenX: 0, screenY: 0 })
-  const [viewportStart, setViewportStart] = useState(viewport)
+  const dragStartRef = useRef({ screenX: 0, screenY: 0 })
+  const viewportStartRef = useRef(viewport)
+
+  const viewportRef = useRef(viewport)
+  const toMathXRef = useRef(toMathX)
+  const toMathYRef = useRef(toMathY)
+  const setViewportRef = useRef(setViewport)
+  const sizeRef = useRef({ width, height })
+
+  viewportRef.current = viewport
+  toMathXRef.current = toMathX
+  toMathYRef.current = toMathY
+  setViewportRef.current = setViewport
+  sizeRef.current = { width, height }
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    setIsDragging(true)
-    setDragStart({ screenX: e.clientX, screenY: e.clientY })
-    setViewportStart(viewport)
-  }
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!isDragging) return
-    const dx = e.clientX - dragStart.screenX
-    const dy = e.clientY - dragStart.screenY
-
-    const xRange = viewportStart.xMax - viewportStart.xMin
-    const yRange = viewportStart.yMax - viewportStart.yMin
-    const xShift = -dx * xRange / width
-    const yShift = dy * yRange / height
-
-    setViewport({
-      xMin: viewportStart.xMin + xShift,
-      xMax: viewportStart.xMax + xShift,
-      yMin: viewportStart.yMin + yShift,
-      yMax: viewportStart.yMax + yShift,
-    })
-  }
-
-  const handleMouseUp = () => setIsDragging(false)
-  const handleMouseLeave = () => setIsDragging(false)
-
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault()
-    const delta = e.deltaY > 0 ? 0.9 : 1.1
-    const factor = 1 / delta
-
-    const rect = canvasRef.current!.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
-    const mathX = toMathX(mouseX)
-    const mathY = toMathY(mouseY)
-
-    const xRange = (viewport.xMax - viewport.xMin) * factor
-    const yRange = (viewport.yMax - viewport.yMin) * factor
-
-    setViewport({
-      xMin: mathX - xRange / 2,
-      xMax: mathX + xRange / 2,
-      yMin: mathY - yRange / 2,
-      yMax: mathY + yRange / 2,
-    })
+    setIsDragging(true)
+    dragStartRef.current = { screenX: e.clientX, screenY: e.clientY }
+    viewportStartRef.current = viewportRef.current
   }
+
+  useEffect(() => {
+    if (!isDragging) return
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const { width: w, height: h } = sizeRef.current
+      if (w === 0 || h === 0) return
+
+      const dx = e.clientX - dragStartRef.current.screenX
+      const dy = e.clientY - dragStartRef.current.screenY
+      const { xMin, xMax, yMin, yMax } = viewportStartRef.current
+
+      const xRange = xMax - xMin
+      const yRange = yMax - yMin
+      const xShift = (-dx * xRange) / w
+      const yShift = (dy * yRange) / h
+
+      setViewportRef.current({
+        xMin: xMin + xShift,
+        xMax: xMax + xShift,
+        yMin: yMin + yShift,
+        yMax: yMax + yShift,
+      })
+    }
+
+    const handleMouseUp = () => setIsDragging(false)
+
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [isDragging])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault()
+
+      const { width: w, height: h } = sizeRef.current
+      if (w === 0 || h === 0) return
+
+      const zoomFactor = e.deltaY > 0 ? 1.1 : 0.9
+      const rect = canvas.getBoundingClientRect()
+      const scaleX = w / rect.width
+      const scaleY = h / rect.height
+      const canvasX = (e.clientX - rect.left) * scaleX
+      const canvasY = (e.clientY - rect.top) * scaleY
+      const mathX = toMathXRef.current(canvasX)
+      const mathY = toMathYRef.current(canvasY)
+
+      const { xMin, xMax, yMin, yMax } = viewportRef.current
+      const xRange = (xMax - xMin) * zoomFactor
+      const yRange = (yMax - yMin) * zoomFactor
+
+      setViewportRef.current({
+        xMin: mathX - xRange / 2,
+        xMax: mathX + xRange / 2,
+        yMin: mathY - yRange / 2,
+        yMax: mathY + yRange / 2,
+      })
+    }
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false })
+
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel)
+    }
+  }, [canvasRef, width, height])
 
   return {
-    handleMouseDown,
-    handleMouseMove,
-    handleMouseUp,
-    handleMouseLeave,
-    handleWheel,
+    onMouseDown: handleMouseDown,
+    onMouseLeave: () => setIsDragging(false),
   }
 }

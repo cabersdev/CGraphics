@@ -50,8 +50,9 @@ export function GraphCanvas() {
         ref={canvasRef}
         width={width}
         height={height}
-        className="w-full h-full cursor-grab active:cursor-grabbing"
-        {...interactions}
+        className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
+        onMouseDown={interactions.onMouseDown}
+        onMouseLeave={interactions.onMouseLeave}
       />
     </div>
   )
