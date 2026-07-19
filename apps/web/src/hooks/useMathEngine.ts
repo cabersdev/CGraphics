@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import init, { compute_points_wasm } from '@cgraphics/math-engine';
+import { useEffect, useState, useCallback } from 'react';
+import init, { compute_points_wasm, compute_expression_wasm } from '@cgraphics/math-engine';
 
 export function useMathEngine() {
     const [ready, setReady] = useState(false)
@@ -14,5 +14,15 @@ export function useMathEngine() {
             })
     }, [])
 
-    return { ready, error, compute: compute_points_wasm }
+    const computePoints = useCallback((...args: Parameters<typeof compute_points_wasm>) => {
+        if (!ready) throw new Error('WASM engine not ready');
+        return compute_points_wasm(...args);
+    }, [ready]);
+
+    const computeExpression = useCallback((...args: Parameters<typeof compute_expression_wasm>) => {
+        if (!ready) throw new Error('WASM engine not ready');
+        return compute_expression_wasm(...args);
+    }, [ready]);
+
+    return { ready, error, computePoints, computeExpression }
 }

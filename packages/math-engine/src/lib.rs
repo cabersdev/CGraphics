@@ -23,3 +23,18 @@ pub fn compute_points_wasm(
 
     Ok(serde_wasm_bindgen::to_value(&data)?)
 }
+
+#[wasm_bindgen]
+pub fn compute_expression_wasm(
+    expr: &str
+) -> Result<JsValue, JsValue> {
+
+    let expression = parser::compile_expression(expr)?;
+
+    let ctx = parser::default_context();
+
+    let result = expression.eval_with_context(&ctx)
+        .map_err(|e| JsValue::from_str(&format!("Evaluation error: {}", e)))?;
+
+    Ok(JsValue::from_f64(result))
+}

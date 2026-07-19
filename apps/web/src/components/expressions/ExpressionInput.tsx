@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Input } from '../ui/input';
 import { Button } from '../ui/button';
 import { useAppStore } from '../../store/useAppStore';
+import { useMathEngine } from '../../hooks/useMathEngine';
 
 // Generate a random color in HSL format
 const generateColor = () => {
@@ -11,6 +12,7 @@ const generateColor = () => {
 
 export function ExpressionInput() {
     const [expression, setExpression] = useState('')
+    const { ready, computeExpression } = useMathEngine();
 
     const addFunction = useAppStore((state) => state.addFunction)
     const addExpression = useAppStore((state) => state.addExpression)
@@ -35,11 +37,11 @@ export function ExpressionInput() {
     const handleAddExpression = () => {
         const trimmed = expression.trim()
         setActiveList('expressions')
-        if (trimmed) {
+        if (trimmed && ready) {
             addExpression({
                 id: crypto.randomUUID(),
                 expression: trimmed,
-                result: 0,
+                result: computeExpression(trimmed),
             })
             setExpression('')
         } else {
