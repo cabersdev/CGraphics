@@ -1,0 +1,33 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "mongodb"
+}
+
+enum Status {
+    ACTIVE
+    INACTIVE
+}
+
+model Session {
+    id String @id @default(auto()) @map("_id") @db.ObjectId
+    name String @default("Untitled")
+    items Item[]
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+    status Status @default(ACTIVE)
+}   
+
+model Item {
+    id String @id @default(auto()) @map("_id") @db.ObjectId
+    sessionId String @db.ObjectId
+    content Json
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+    status Status @default(ACTIVE)
+
+    session Session @relation(fields: [sessionId], references: [id])
+}
+
