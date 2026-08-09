@@ -27,6 +27,14 @@ export interface PlotComputers {
   series: (expr: string, xMin: number, xMax: number) => PointData[]
 }
 
+const POINT_RADIUS = 5
+const POINT_STROKE = 2
+const GRID_DOT_RADIUS = 2.5
+const MAX_GRID_DOTS = 2500
+const TICK_LENGTH = 5
+const MIN_LABEL_SPACING = 36
+const AXIS_FONT = '11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+
 function isPlottable(p: PointData): boolean {
   return Number.isFinite(p.x) && Number.isFinite(p.y)
 }
@@ -36,14 +44,71 @@ function isVerticalJump(y0: number, y1: number, yRange: number): boolean {
   return Math.abs(y1 - y0) > span * 0.8
 }
 
+/** Nice tick positions (1, 2, 5 × 10ⁿ) — same logic as Desmos. */
+function niceTickValues(min: number, max: number, targetCount = 10): number[] {
+  if (min >= max) return []
+
+  const span = max - min
+  const rawStep = span / targetCount
+  if (rawStep <= 0) return [min]
+
+  const exponent = Math.floor(Math.log10(rawStep))
+  const magnitude = Math.pow(10, exponent)
+  const normalized = rawStep / magnitude
+
+  let niceNormalized: number
+  if (normalized <= 1) niceNormalized = 1
+  else if (normalized <= 2) niceNormalized = 2
+  else if (normalized <= 5) niceNormalized = 5
+  else niceNormalized = 10
+
+  const step = niceNormalized * magnitude
+  const start = Math.ceil(min / step - 1e-10) * step
+  const values: number[] = []
+
+  for (let v = start; v <= max + step * 1e-6; v += step) {
+    values.push(Math.abs(v) < 1e-12 ? 0 : v)
+  }
+
+  return values
+}
+
+function tickStep(values: number[]): number {
+  return values.length >= 2 ? values[1] - values[0] : 1
+}
+
+function formatTickLabel(value: number, step: number): string {
+  if (Math.abs(value) < 1e-12) return '0'
+  if (step >= 1) return String(Math.round(value))
+
+  const precision = Math.max(0, -Math.floor(Math.log10(step)))
+  return parseFloat(value.toFixed(precision)).toString()
+}
+
+/** Desmos-style marker: filled circle with white outline. */
+function drawPointMarker(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  color: string,
+  radius = POINT_RADIUS,
+) {
+  ctx.beginPath()
+  ctx.arc(sx, sy, radius, 0, Math.PI * 2)
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = POINT_STROKE
+  ctx.stroke()
+}
+
 export const drawGrid = ({ ctx, width, height, viewport, toScreenX, toScreenY }: DrawingContext) => {
   const { xMin, xMax, yMin, yMax } = viewport
 
   ctx.strokeStyle = '#e5e7eb'
   ctx.lineWidth = 0.5
 
-  const xStep = Math.pow(10, Math.floor(Math.log10((xMax - xMin) / 10)))
-  for (let x = Math.ceil(xMin / xStep) * xStep; x <= xMax; x += xStep) {
+  for (const x of niceTickValues(xMin, xMax)) {
     if (x === 0) continue
     const sx = toScreenX(x)
     ctx.beginPath()
@@ -52,14 +117,49 @@ export const drawGrid = ({ ctx, width, height, viewport, toScreenX, toScreenY }:
     ctx.stroke()
   }
 
-  const yStep = Math.pow(10, Math.floor(Math.log10((yMax - yMin) / 10)))
-  for (let y = Math.ceil(yMin / yStep) * yStep; y <= yMax; y += yStep) {
+  for (const y of niceTickValues(yMin, yMax)) {
     if (y === 0) continue
     const sy = toScreenY(y)
     ctx.beginPath()
     ctx.moveTo(0, sy)
     ctx.lineTo(width, sy)
     ctx.stroke()
+  }
+}
+
+/** Small dots at grid intersections — graph-paper style like Desmos. */
+export const drawGridPoints = ({
+  ctx,
+  viewport,
+  toScreenX,
+  toScreenY,
+}: DrawingContext) => {
+  const { xMin, xMax, yMin, yMax } = viewport
+  const xTicks = niceTickValues(xMin, xMax)
+  const yTicks = niceTickValues(yMin, yMax)
+
+  if (xTicks.length * yTicks.length > MAX_GRID_DOTS) return
+
+  const screenStepX =
+    xTicks.length >= 2
+      ? Math.abs(toScreenX(xTicks[1]) - toScreenX(xTicks[0]))
+      : 0
+  const screenStepY =
+    yTicks.length >= 2
+      ? Math.abs(toScreenY(yTicks[1]) - toScreenY(yTicks[0]))
+      : 0
+  if (screenStepX < 12 || screenStepY < 12) return
+
+  ctx.fillStyle = '#cbd5e1'
+
+  for (const x of xTicks) {
+    for (const y of yTicks) {
+      const sx = toScreenX(x)
+      const sy = toScreenY(y)
+      ctx.beginPath()
+      ctx.arc(sx, sy, GRID_DOT_RADIUS, 0, Math.PI * 2)
+      ctx.fill()
+    }
   }
 }
 
@@ -82,6 +182,78 @@ export const drawAxes = ({ ctx, width, height, viewport, toScreenX, toScreenY }:
     ctx.moveTo(sx, 0)
     ctx.lineTo(sx, height)
     ctx.stroke()
+  }
+}
+
+/** Tick marks and numeric labels on axes — recalculated on every zoom/pan. */
+export const drawAxisTicks = ({
+  ctx,
+  width,
+  height,
+  viewport,
+  toScreenX,
+  toScreenY,
+}: DrawingContext) => {
+  const { xMin, xMax, yMin, yMax } = viewport
+  const xTicks = niceTickValues(xMin, xMax)
+  const yTicks = niceTickValues(yMin, yMax)
+  const xStep = tickStep(xTicks)
+  const yStep = tickStep(yTicks)
+
+  const xAxisCrosses = yMin < 0 && yMax > 0
+  const yAxisCrosses = xMin < 0 && xMax > 0
+  const xAxisY = xAxisCrosses ? 0 : yMin
+  const yAxisX = yAxisCrosses ? 0 : xMin
+  const xAxisScreenY = toScreenY(xAxisY)
+  const yAxisScreenX = toScreenX(yAxisX)
+
+  ctx.font = AXIS_FONT
+  ctx.fillStyle = '#374151'
+  ctx.strokeStyle = '#374151'
+  ctx.lineWidth = 1
+
+  // --- X-axis ticks & labels ---
+  let prevLabelSx = -Infinity
+  for (const x of xTicks) {
+    const sx = toScreenX(x)
+    if (sx < -TICK_LENGTH || sx > width + TICK_LENGTH) continue
+
+    ctx.beginPath()
+    ctx.moveTo(sx, xAxisScreenY - TICK_LENGTH)
+    ctx.lineTo(sx, xAxisScreenY + TICK_LENGTH)
+    ctx.stroke()
+
+    if (Math.abs(sx - prevLabelSx) >= MIN_LABEL_SPACING) {
+      ctx.textAlign = 'center'
+      ctx.textBaseline = xAxisCrosses ? 'top' : 'bottom'
+      const labelY = xAxisCrosses
+        ? xAxisScreenY + TICK_LENGTH + 3
+        : xAxisScreenY - TICK_LENGTH - 3
+      ctx.fillText(formatTickLabel(x, xStep), sx, labelY)
+      prevLabelSx = sx
+    }
+  }
+
+  // --- Y-axis ticks & labels ---
+  let prevLabelSy = -Infinity
+  for (const y of yTicks) {
+    const sy = toScreenY(y)
+    if (sy < -TICK_LENGTH || sy > height + TICK_LENGTH) continue
+
+    ctx.beginPath()
+    ctx.moveTo(yAxisScreenX - TICK_LENGTH, sy)
+    ctx.lineTo(yAxisScreenX + TICK_LENGTH, sy)
+    ctx.stroke()
+
+    if (Math.abs(sy - prevLabelSy) >= MIN_LABEL_SPACING) {
+      ctx.textAlign = yAxisCrosses ? 'right' : 'left'
+      ctx.textBaseline = 'middle'
+      const labelX = yAxisCrosses
+        ? yAxisScreenX - TICK_LENGTH - 5
+        : yAxisScreenX + TICK_LENGTH + 5
+      ctx.fillText(formatTickLabel(y, yStep), labelX, sy)
+      prevLabelSy = sy
+    }
   }
 }
 
@@ -135,6 +307,31 @@ function drawContinuousCurve(
   }
 }
 
+/** Polyline through discrete points with Desmos-style markers on each vertex. */
+function drawPolylineWithMarkers(
+  ctx: CanvasRenderingContext2D,
+  points: PointData[],
+  color: string,
+  toScreenX: (x: number) => number,
+  toScreenY: (y: number) => number,
+) {
+  const plottable = points.filter(isPlottable)
+  if (plottable.length === 0) return
+
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(toScreenX(plottable[0].x), toScreenY(plottable[0].y))
+  for (let i = 1; i < plottable.length; i++) {
+    ctx.lineTo(toScreenX(plottable[i].x), toScreenY(plottable[i].y))
+  }
+  ctx.stroke()
+
+  for (const p of plottable) {
+    drawPointMarker(ctx, toScreenX(p.x), toScreenY(p.y), color)
+  }
+}
+
 function drawDiscreteStems(
   ctx: CanvasRenderingContext2D,
   points: PointData[],
@@ -148,7 +345,6 @@ function drawDiscreteStems(
   const baseScreenY = toScreenY(baselineY)
 
   ctx.strokeStyle = color
-  ctx.fillStyle = color
   ctx.lineWidth = 2
 
   for (const p of points) {
@@ -163,9 +359,7 @@ function drawDiscreteStems(
     ctx.lineTo(sx, sy)
     ctx.stroke()
 
-    ctx.beginPath()
-    ctx.arc(sx, sy, 4, 0, Math.PI * 2)
-    ctx.fill()
+    drawPointMarker(ctx, sx, sy, color)
   }
 }
 
@@ -194,12 +388,12 @@ export const drawFunctions = (
       case 'sequence':
         points = computers.sequence(fn.expression, xMin, xMax)
         if (points.length === 0) return
-        drawDiscreteStems(ctx, points, fn.color, viewport, toScreenX, toScreenY, true)
+        drawPolylineWithMarkers(ctx, points, fn.color, toScreenX, toScreenY)
         break
       case 'series':
         points = computers.series(fn.expression, xMin, xMax)
         if (points.length === 0) return
-        drawContinuousCurve(ctx, points, fn.color, yRange, toScreenX, toScreenY)
+        drawPolylineWithMarkers(ctx, points, fn.color, toScreenX, toScreenY)
         break
       default:
         if (fn.plotMode === 'discrete') {

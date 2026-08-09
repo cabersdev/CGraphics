@@ -4,7 +4,7 @@ import { useAppStore } from '../../store/useAppStore'
 import { useCanvasResize } from './hooks/useCanvasResize'
 import { useGraphInteractions } from './hooks/useGraphInteractions'
 import { createTransformations } from './utils/transformations'
-import { drawGrid, drawAxes, drawFunctions } from './utils/drawing'
+import { drawGrid, drawGridPoints, drawAxes, drawAxisTicks, drawFunctions } from './utils/drawing'
 import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { Button } from '../ui/button'
 
@@ -178,7 +178,9 @@ function useDrawGraph({
     const drawingContext = { ctx, width, height, viewport, toScreenX, toScreenY }
 
     drawGrid(drawingContext)
+    drawGridPoints(drawingContext)
     drawAxes(drawingContext)
+    drawAxisTicks(drawingContext)
     drawFunctions(
       ctx,
       functions,
