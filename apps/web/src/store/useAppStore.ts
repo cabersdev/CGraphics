@@ -2,10 +2,12 @@ import { create } from 'zustand';
 
 // Mathematical function definition
 interface FunctionDef {
-    id: string // unique identifier for the function
-    expression: string // mathematical expression of the function
-    color: string // color of the function
-    isVisible: boolean // whether the function is visible
+    id: string
+    expression: string
+    color: string
+    isVisible: boolean
+    plotMode: 'continuous' | 'discrete'
+    kind: 'function' | 'derivative' | 'sequence' | 'series'
 }
 
 interface ExpressionDef {
@@ -30,7 +32,7 @@ interface AppState {
     activeList: 'functions' | 'expressions' // the list that is currently active
 
     // Actions
-    addFunction: (functionDef: FunctionDef) => void
+    addFunction: (functionDef: Omit<FunctionDef, 'id'> & { id?: string }) => void
     addExpression: (expressionDef: ExpressionDef) => void
     removeFunction: (id: string) => void
     removeExpression: (id: string) => void
@@ -47,15 +49,17 @@ export const useAppStore = create<AppState>((set) => ({
 
     viewport: { xMin: -10, xMax: 10, yMin: -10, yMax: 10 },
   
-    addFunction: (expr: FunctionDef) =>
+    addFunction: (expr) =>
       set((state) => ({
         functions: [
           ...state.functions,
           {
-            id: crypto.randomUUID(),
+            id: expr.id ?? crypto.randomUUID(),
             expression: expr.expression,
             color: expr.color,
-            isVisible: true,
+            isVisible: expr.isVisible ?? true,
+            plotMode: expr.plotMode ?? 'continuous',
+            kind: expr.kind ?? 'function',
           },
         ],
       })),

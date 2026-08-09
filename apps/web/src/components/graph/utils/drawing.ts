@@ -1,4 +1,5 @@
-import type { PlotPoint } from '../../../lib/expression'
+import type { PointData } from '../../../lib/math-engine'
+import type { FunctionKind } from '../../../lib/expression'
 import type { Viewport } from './transformations'
 
 interface DrawingContext {
@@ -10,7 +11,23 @@ interface DrawingContext {
   toScreenY: (y: number) => number
 }
 
-function isPlottable(p: PlotPoint): boolean {
+export interface PlottableFunction {
+  expression: string
+  color: string
+  isVisible: boolean
+  plotMode: 'continuous' | 'discrete'
+  kind: FunctionKind
+}
+
+export interface PlotComputers {
+  continuous: (expr: string, xMin: number, xMax: number, numPoints: number) => PointData[]
+  discrete: (expr: string, xMin: number, xMax: number) => PointData[]
+  derivative: (expr: string, xMin: number, xMax: number, numPoints: number) => PointData[]
+  sequence: (expr: string, xMin: number, xMax: number) => PointData[]
+  series: (expr: string, xMin: number, xMax: number) => PointData[]
+}
+
+function isPlottable(p: PointData): boolean {
   return Number.isFinite(p.x) && Number.isFinite(p.y)
 }
 
@@ -68,10 +85,94 @@ export const drawAxes = ({ ctx, width, height, viewport, toScreenX, toScreenY }:
   }
 }
 
+function drawContinuousCurve(
+  ctx: CanvasRenderingContext2D,
+  points: PointData[],
+  color: string,
+  yRange: number,
+  toScreenX: (x: number) => number,
+  toScreenY: (y: number) => number,
+) {
+  ctx.strokeStyle = color
+  ctx.lineWidth = 2
+  ctx.beginPath()
+
+  let started = false
+  let prevY: number | null = null
+
+  for (const p of points) {
+    if (!isPlottable(p)) {
+      if (started) {
+        ctx.stroke()
+        ctx.beginPath()
+      }
+      started = false
+      prevY = null
+      continue
+    }
+
+    if (started && prevY !== null && isVerticalJump(prevY, p.y, yRange)) {
+      ctx.stroke()
+      ctx.beginPath()
+      started = false
+    }
+
+    const sx = toScreenX(p.x)
+    const sy = toScreenY(p.y)
+
+    if (!started) {
+      ctx.moveTo(sx, sy)
+      started = true
+    } else {
+      ctx.lineTo(sx, sy)
+    }
+
+    prevY = p.y
+  }
+
+  if (started) {
+    ctx.stroke()
+  }
+}
+
+function drawDiscreteStems(
+  ctx: CanvasRenderingContext2D,
+  points: PointData[],
+  color: string,
+  viewport: Viewport,
+  toScreenX: (x: number) => number,
+  toScreenY: (y: number) => number,
+  allowNegative = false,
+) {
+  const baselineY = viewport.yMin >= 0 ? viewport.yMin : 0
+  const baseScreenY = toScreenY(baselineY)
+
+  ctx.strokeStyle = color
+  ctx.fillStyle = color
+  ctx.lineWidth = 2
+
+  for (const p of points) {
+    if (!isPlottable(p)) continue
+    if (!allowNegative && p.y < 0) continue
+
+    const sx = toScreenX(p.x)
+    const sy = toScreenY(p.y)
+
+    ctx.beginPath()
+    ctx.moveTo(sx, baseScreenY)
+    ctx.lineTo(sx, sy)
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.arc(sx, sy, 4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
 export const drawFunctions = (
   ctx: CanvasRenderingContext2D,
-  functions: { expression: string; color: string; isVisible: boolean }[],
-  compute: (expr: string, xMin: number, xMax: number, numPoints: number) => PlotPoint[],
+  functions: PlottableFunction[],
+  computers: PlotComputers,
   viewport: Viewport,
   toScreenX: (x: number) => number,
   toScreenY: (y: number) => number,
@@ -82,48 +183,34 @@ export const drawFunctions = (
   functions.forEach((fn) => {
     if (!fn.isVisible) return
 
-    const points = compute(fn.expression, xMin, xMax, 800)
-    if (points.length === 0) return
+    let points: PointData[] = []
 
-    ctx.strokeStyle = fn.color
-    ctx.lineWidth = 2
-    ctx.beginPath()
-
-    let started = false
-    let prevY: number | null = null
-
-    for (const p of points) {
-      if (!isPlottable(p)) {
-        if (started) {
-          ctx.stroke()
-          ctx.beginPath()
+    switch (fn.kind) {
+      case 'derivative':
+        points = computers.derivative(fn.expression, xMin, xMax, 800)
+        if (points.length === 0) return
+        drawContinuousCurve(ctx, points, fn.color, yRange, toScreenX, toScreenY)
+        break
+      case 'sequence':
+        points = computers.sequence(fn.expression, xMin, xMax)
+        if (points.length === 0) return
+        drawDiscreteStems(ctx, points, fn.color, viewport, toScreenX, toScreenY, true)
+        break
+      case 'series':
+        points = computers.series(fn.expression, xMin, xMax)
+        if (points.length === 0) return
+        drawContinuousCurve(ctx, points, fn.color, yRange, toScreenX, toScreenY)
+        break
+      default:
+        if (fn.plotMode === 'discrete') {
+          points = computers.discrete(fn.expression, xMin, xMax)
+          if (points.length === 0) return
+          drawDiscreteStems(ctx, points, fn.color, viewport, toScreenX, toScreenY)
+        } else {
+          points = computers.continuous(fn.expression, xMin, xMax, 800)
+          if (points.length === 0) return
+          drawContinuousCurve(ctx, points, fn.color, yRange, toScreenX, toScreenY)
         }
-        started = false
-        prevY = null
-        continue
-      }
-
-      if (started && prevY !== null && isVerticalJump(prevY, p.y, yRange)) {
-        ctx.stroke()
-        ctx.beginPath()
-        started = false
-      }
-
-      const sx = toScreenX(p.x)
-      const sy = toScreenY(p.y)
-
-      if (!started) {
-        ctx.moveTo(sx, sy)
-        started = true
-      } else {
-        ctx.lineTo(sx, sy)
-      }
-
-      prevY = p.y
-    }
-
-    if (started) {
-      ctx.stroke()
     }
   })
 }

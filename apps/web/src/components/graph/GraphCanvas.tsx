@@ -19,7 +19,14 @@ export function GraphCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const { ready, computePoints } = useMathEngine()
+  const {
+    ready,
+    computePoints,
+    computeDiscretePoints,
+    computeDerivativePoints,
+    computeSequence,
+    computeSeries,
+  } = useMathEngine()
   const functions = useAppStore((state) => state.functions)
   const viewport = useAppStore((state) => state.viewport)
   const setViewport = useAppStore((state) => state.setViewport)
@@ -83,6 +90,10 @@ export function GraphCanvas() {
     canvasRef,
     ready,
     computePoints,
+    computeDiscretePoints,
+    computeDerivativePoints,
+    computeSequence,
+    computeSeries,
     functions,
     viewport,
     width,
@@ -142,6 +153,10 @@ function useDrawGraph({
   canvasRef,
   ready,
   computePoints,
+  computeDiscretePoints,
+  computeDerivativePoints,
+  computeSequence,
+  computeSeries,
   functions,
   viewport,
   width,
@@ -156,17 +171,41 @@ function useDrawGraph({
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    // Sfondo
     ctx.clearRect(0, 0, width, height)
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, width, height)
 
     const drawingContext = { ctx, width, height, viewport, toScreenX, toScreenY }
 
-    // Draw grid, axes and functions
     drawGrid(drawingContext)
     drawAxes(drawingContext)
-    drawFunctions(ctx, functions, computePoints, viewport, toScreenX, toScreenY)
+    drawFunctions(
+      ctx,
+      functions,
+      {
+        continuous: computePoints,
+        discrete: computeDiscretePoints,
+        derivative: computeDerivativePoints,
+        sequence: computeSequence,
+        series: computeSeries,
+      },
+      viewport,
+      toScreenX,
+      toScreenY,
+    )
 
-  }, [ready, computePoints, functions, viewport, width, height, toScreenX, toScreenY])
+  }, [
+    ready,
+    computePoints,
+    computeDiscretePoints,
+    computeDerivativePoints,
+    computeSequence,
+    computeSeries,
+    functions,
+    viewport,
+    width,
+    height,
+    toScreenX,
+    toScreenY,
+  ])
 }

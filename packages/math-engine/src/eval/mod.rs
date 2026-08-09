@@ -3,12 +3,17 @@ use crate::builtins::default_context;
 use crate::errors::MathError;
 
 pub fn evaluate(expr: &Expr, ctx: &Context) -> Result<f64, MathError> {
-    expr.eval_with_context(ctx).map_err(|e| MathError::Eval(e.to_string()))
+    expr.eval_with_context(ctx)
+        .map_err(|e| MathError::Eval(e.to_string()))
 }
 
 pub fn evaluate_at(expr: &Expr, x: f64, ctx: &Context) -> Result<f64, MathError> {
+    evaluate_var(expr, "x", x, ctx)
+}
+
+pub fn evaluate_var(expr: &Expr, var: &str, value: f64, ctx: &Context) -> Result<f64, MathError> {
     let mut ctx = ctx.clone();
-    ctx.var("x", x);
+    ctx.var(var, value);
     evaluate(expr, &ctx)
 }
 
@@ -40,6 +45,14 @@ mod tests {
     fn parse_and_eval_at_x() {
         let v = evaluate_str_at("x^2", 3.0).unwrap();
         assert!((v - 9.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn evaluate_with_n() {
+        let expr = crate::parse::compile_expression("1/n^2").unwrap();
+        let ctx = default_context();
+        let v = evaluate_var(&expr, "n", 2.0, &ctx).unwrap();
+        assert!((v - 0.25).abs() < 1e-10);
     }
 
     #[test]

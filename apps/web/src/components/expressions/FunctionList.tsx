@@ -2,6 +2,7 @@ import { Switch } from "../ui/switch"
 import { Button } from "../ui/button"
 import { X } from "lucide-react"
 import { useAppStore } from "../../store/useAppStore"
+import { FUNCTION_KIND_LABELS } from "../../lib/expression"
 
 
 export function FunctionList() {
@@ -30,7 +31,13 @@ export function FunctionList() {
                             style={{ backgroundColor: fn.color }}
                         />
                         <span className="flex-1 font-mono text-sm truncate">
-                            { fn.expression }
+                            <span className="text-xs text-muted-foreground mr-1">
+                                [{FUNCTION_KIND_LABELS[fn.kind ?? 'function']}]
+                            </span>
+                            {fn.expression}
+                            {fn.plotMode === 'discrete' && fn.kind === 'function' && (
+                                <span className="ml-1 text-xs text-muted-foreground">(PMF)</span>
+                            )}
                         </span>
                         <Switch
                             checked={fn.isVisible}

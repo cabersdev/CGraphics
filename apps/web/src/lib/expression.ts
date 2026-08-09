@@ -1,46 +1,39 @@
-/**
- * Normalizes user input into a meval-compatible expression in terms of x.
- * Handles common forms like "f(x) = x^2", "y = sin(x)", etc.
- */
-export function normalizeFunctionExpression(raw: string): string {
-  let expr = raw.trim()
+import {
+  isDiscreteDistribution,
+  type PointData,
+} from './math-engine'
 
-  // f(x) = ... or f (x) = ...
-  expr = expr.replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, '')
-  // y = ...
-  expr = expr.replace(/^y\s*=\s*/i, '')
-  // Leading "f(x)" without equals (user typed just the label)
-  expr = expr.replace(/^f\s*\(\s*x\s*\)\s*$/i, 'x')
+export type { PointData } from './math-engine'
+export {
+  normalizeFunctionExpression,
+  normalizeSequenceExpression,
+  parseIntegralExpression,
+  MATH_SYNTAX,
+} from './math-engine'
+export type { IntegralRequest } from './math-engine'
 
-  return expr.trim()
+export type PlotMode = 'continuous' | 'discrete'
+
+export type FunctionKind = 'function' | 'derivative' | 'sequence' | 'series'
+
+export const FUNCTION_KIND_LABELS: Record<FunctionKind, string> = {
+  function: 'f(x)',
+  derivative: "f'(x)",
+  sequence: 'a(n)',
+  series: 'Σ a(n)',
 }
 
-export interface PlotPoint {
-  x: number
-  y: number
+export function detectPlotMode(expr: string, kind: FunctionKind): PlotMode {
+  if (kind === 'sequence') return 'discrete'
+  if (kind === 'series') return 'continuous'
+  return isDiscreteDistribution(expr) ? 'discrete' : 'continuous'
 }
 
-export function normalizePlotPoints(data: unknown): PlotPoint[] {
-  if (!Array.isArray(data)) return []
+/** @deprecated Use PointData from @/lib/math-engine */
+export type PlotPoint = PointData
 
-  const points: PlotPoint[] = []
+/** @deprecated Use toPointData from @/lib/math-engine */
+export { toPointData as normalizePlotPoints } from './math-engine'
 
-  for (const item of data) {
-    if (item == null || typeof item !== 'object') continue
-
-    const record = item as Record<string, unknown>
-    const x = Number(record.x)
-    const rawY = record.y
-    const y =
-      rawY === null || rawY === undefined
-        ? Number.NaN
-        : Number(rawY)
-
-    if (!Number.isFinite(x)) continue
-
-    // NaN y is kept so the renderer can insert gaps
-    points.push({ x, y: Number.isNaN(y) ? Number.NaN : y })
-  }
-
-  return points
-}
+/** @deprecated Use integerRangeFromViewport from @/lib/math-engine */
+export { integerRangeFromViewport as discreteKRange } from './math-engine'
