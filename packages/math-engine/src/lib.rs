@@ -1,8 +1,10 @@
 mod errors;
-mod parser;
-mod evaluator;
-mod points;
 mod types;
+mod parse;
+mod builtins;
+mod eval;
+mod plot;
+mod utils;
 
 use wasm_bindgen::prelude::*;
 use crate::types::PointData;
@@ -14,7 +16,7 @@ pub fn compute_points_wasm(
     x_max: f64,
     num_points: usize,
 ) -> Result<JsValue, JsValue> {
-    let points = points::compute_points(expr, x_min, x_max, num_points)?;
+    let points = plot::compute_points(expr, x_min, x_max, num_points)?;
 
     let data: Vec<PointData> = points
         .into_iter()
@@ -29,12 +31,7 @@ pub fn compute_expression_wasm(
     expr: &str
 ) -> Result<JsValue, JsValue> {
 
-    let expression = parser::compile_expression(expr)?;
-
-    let ctx = parser::default_context();
-
-    let result = expression.eval_with_context(&ctx)
-        .map_err(|e| JsValue::from_str(&format!("Evaluation error: {}", e)))?;
+    let result = eval::evaluate_str(expr)?;
 
     Ok(JsValue::from_f64(result))
 }

@@ -1,28 +1,58 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import init, { compute_points_wasm, compute_expression_wasm } from '@cgraphics/math-engine';
+import { normalizeFunctionExpression, normalizePlotPoints, type PlotPoint } from '../lib/expression';
+
+let initPromise: Promise<void> | null = null;
+
+function ensureWasmInit(): Promise<void> {
+    if (!initPromise) {
+        initPromise = init().then(() => undefined);
+    }
+    return initPromise;
+}
 
 export function useMathEngine() {
-    const [ready, setReady] = useState(false)
-    const [error, setError] = useState<Error | null>(null)
+    const [ready, setReady] = useState(false);
+    const [error, setError] = useState<Error | null>(null);
+    const readyRef = useRef(false);
 
     useEffect(() => {
-        init()
-            .then(() => setReady(true))
-            .catch((err) => {
-                console.error('WASM initialization failed', err)
-                setError(err as Error)
+        ensureWasmInit()
+            .then(() => {
+                readyRef.current = true;
+                setReady(true);
             })
-    }, [])
+            .catch((err) => {
+                console.error('WASM initialization failed', err);
+                setError(err as Error);
+            });
+    }, []);
 
-    const computePoints = useCallback((...args: Parameters<typeof compute_points_wasm>) => {
-        if (!ready) throw new Error('WASM engine not ready');
-        return compute_points_wasm(...args);
-    }, [ready]);
+    const computePoints = useCallback((
+        expr: string,
+        xMin: number,
+        xMax: number,
+        numPoints: number,
+    ): PlotPoint[] => {
+        if (!readyRef.current) return [];
 
-    const computeExpression = useCallback((...args: Parameters<typeof compute_expression_wasm>) => {
-        if (!ready) throw new Error('WASM engine not ready');
-        return compute_expression_wasm(...args);
-    }, [ready]);
+        try {
+            const normalized = normalizeFunctionExpression(expr);
+            if (!normalized) return [];
 
-    return { ready, error, computePoints, computeExpression }
+            const raw = compute_points_wasm(normalized, xMin, xMax, numPoints);
+            return normalizePlotPoints(raw);
+        } catch (err) {
+            console.error(`Failed to compute points for "${expr}":`, err);
+            return [];
+        }
+    }, []);
+
+    const computeExpression = useCallback((expr: string): number => {
+        if (!readyRef.current) throw new Error('WASM engine not ready');
+        const result = compute_expression_wasm(expr.trim());
+        return typeof result === 'number' ? result : Number(result);
+    }, []);
+
+    return { ready, error, computePoints, computeExpression };
 }

@@ -3,10 +3,13 @@ use wasm_bindgen::JsValue;
 #[derive(Debug, thiserror::Error)]
 pub enum MathError {
     #[error("Invalid expression: {0}")]
-    ParseError(String),
+    Parse(String),
 
+    #[error("Domain error: {0}")]
+    Domain(String),
+    
     #[error("Evaluation error: {0}")]
-    EvaluationError(String),
+    Eval(String),
 }
 
 impl From<MathError> for JsValue {

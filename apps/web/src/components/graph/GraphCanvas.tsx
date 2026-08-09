@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useMemo } from 'react'
 import { useMathEngine } from '../../hooks/useMathEngine'
 import { useAppStore } from '../../store/useAppStore'
 import { useCanvasResize } from './hooks/useCanvasResize'
@@ -19,15 +19,17 @@ export function GraphCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  const { ready, compute } = useMathEngine()
+  const { ready, computePoints } = useMathEngine()
   const functions = useAppStore((state) => state.functions)
   const viewport = useAppStore((state) => state.viewport)
   const setViewport = useAppStore((state) => state.setViewport)
 
   const { width, height } = useCanvasResize(containerRef)
 
-  // Transformations
-  const { toScreenX, toScreenY, toMathX, toMathY } = createTransformations(viewport, width, height)
+  const { toScreenX, toScreenY, toMathX, toMathY } = useMemo(
+    () => createTransformations(viewport, width, height),
+    [viewport, width, height],
+  )
 
   // Interactions (drag + zoom)
   const interactions = useGraphInteractions({
@@ -80,7 +82,7 @@ export function GraphCanvas() {
   useDrawGraph({
     canvasRef,
     ready,
-    compute,
+    computePoints,
     functions,
     viewport,
     width,
@@ -139,7 +141,7 @@ export function GraphCanvas() {
 function useDrawGraph({
   canvasRef,
   ready,
-  compute,
+  computePoints,
   functions,
   viewport,
   width,
@@ -164,7 +166,7 @@ function useDrawGraph({
     // Draw grid, axes and functions
     drawGrid(drawingContext)
     drawAxes(drawingContext)
-    drawFunctions(ctx, functions, compute, viewport, toScreenX, toScreenY)
+    drawFunctions(ctx, functions, computePoints, viewport, toScreenX, toScreenY)
 
-  }, [ready, compute, functions, viewport, width, height, toScreenX, toScreenY])
+  }, [ready, computePoints, functions, viewport, width, height, toScreenX, toScreenY])
 }
